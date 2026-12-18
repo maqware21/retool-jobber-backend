@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
@@ -8,12 +9,18 @@ from apps.users.models import User
 from apps.users.serializers.login import LoginSerializer, ChangePasswordSerializer
 from apps.users.serializers.password_reset import ForgotPasswordSerializer, ResetPasswordSerializer
 from apps.users.serializers.profile import ProfileSerializer
-from apps.users.services.password_reset import get_user_for_reset, send_reset_email
+from apps.users.services.password_reset import (
+    get_user_for_reset,
+    register_reset_request,
+    revoke_refresh_tokens,
+    send_reset_email,
+)
 from apps.users.throttles import ForgotPasswordThrottle, ResetPasswordThrottle
 from helpers import background_tasks
 from helpers.api_exception import validator_errors
 from helpers.messages import MESSAGES
 from helpers.utils import api_response_parser
+from helpers.validations import password_validations
 
 
 class LoginView(APIView):
@@ -93,6 +100,8 @@ class ForgotPasswordView(APIView):
     The email is sent from a background thread so the response time does
     not reveal whether one was sent. Users with an unusable password, such
     as a new customer who has not yet chosen one, are included on purpose.
+    An address is sent at most MAX_RESET_EMAILS_PER_ADDRESS emails per
+    window; past that the response is unchanged and nothing is sent.
     """
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -103,13 +112,15 @@ class ForgotPasswordView(APIView):
         try:
             serializer = ForgotPasswordSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
+            email = serializer.validated_data['email']
+            within_limit = register_reset_request(email)
             user = (
                 User.objects
-                .filter(email__iexact=serializer.validated_data['email'], is_active=True)
+                .filter(email__iexact=email, is_active=True)
                 .order_by('pk')
                 .first()
             )
-            if user is not None:
+            if user is not None and within_limit:
                 background_tasks.submit(send_reset_email, user.pk)
             return api_response_parser(
                 data=data,
@@ -128,9 +139,11 @@ class ResetPasswordView(APIView):
 
     Sets the password for the user the emailed link belongs to. Every
     problem with the link (wrong uid, bad token, expired, already used,
-    inactive user) gets the same 400. The token is bound to the current
-    password hash, so it works once. A user whose password is unusable can
-    set their first password here.
+    inactive user) gets the same 400, checked before the password is
+    looked at. The token is bound to the current password hash, so it works
+    once, and a weak password does not use it up. A successful reset
+    blacklists the user's outstanding refresh tokens. A user whose password
+    is unusable can set their first password here.
     """
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -152,8 +165,14 @@ class ResetPasswordView(APIView):
                     success=False,
                 )
 
-            user.set_password(values['new_password'])
-            user.save(update_fields=['password', 'updated_at'])
+            # Checked only once the link is known to be good, so a bad link
+            # never reveals anything about the password rules.
+            password_validations(values['new_password'])
+
+            with transaction.atomic():
+                user.set_password(values['new_password'])
+                user.save(update_fields=['password', 'updated_at'])
+                revoke_refresh_tokens(user)
             return api_response_parser(
                 data=data,
                 message=MESSAGES['PASSWORD_RESET_DONE'],

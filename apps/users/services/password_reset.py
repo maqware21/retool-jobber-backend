@@ -7,15 +7,18 @@ carry a uid and a token from Django's default_token_generator: the token is
 bound to the user's current password hash, so it stops working once the
 password changes, and it expires after settings.PASSWORD_RESET_TIMEOUT.
 """
+import hashlib
 import logging
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from apps.users.models import User
 
@@ -27,10 +30,47 @@ RESET_PATH = '/reset-password'
 KIND_RESET = 'reset'
 KIND_WELCOME = 'welcome'
 
+# Emails one address can be sent per window, whether or not it has an account.
+MAX_RESET_EMAILS_PER_ADDRESS = 3
+RESET_EMAIL_WINDOW_SECONDS = 60 * 60
+_ADDRESS_KEY_PREFIX = 'forgot-password-address:'
+
 _SUBJECTS = {
     KIND_RESET: 'Reset your TechTrackPro password',
     KIND_WELCOME: 'Welcome to TechTrackPro: set your password',
 }
+
+
+def register_reset_request(email):
+    """
+    Count a forgot-password request for this address and return True while
+    it is within MAX_RESET_EMAILS_PER_ADDRESS for the current window.
+
+    Every request is counted, including those for addresses with no account,
+    so the answer never depends on whether an account exists. The cache key
+    holds a SHA-256 of the lower-cased address, never the address. The
+    default cache is local memory, so counts are per worker process.
+    """
+    digest = hashlib.sha256(email.strip().lower().encode('utf-8')).hexdigest()
+    key = _ADDRESS_KEY_PREFIX + digest
+    cache.add(key, 0, timeout=RESET_EMAIL_WINDOW_SECONDS)
+    try:
+        count = cache.incr(key)
+    except ValueError:
+        # The key expired between add and incr.
+        cache.set(key, 1, timeout=RESET_EMAIL_WINDOW_SECONDS)
+        count = 1
+    return count <= MAX_RESET_EMAILS_PER_ADDRESS
+
+
+def revoke_refresh_tokens(user):
+    """
+    Blacklist every outstanding refresh token of the user, so sessions that
+    existed before a password reset cannot be renewed. Safe to repeat.
+    Access tokens already issued stay valid until they expire.
+    """
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
 
 
 def make_reset_link(user):
