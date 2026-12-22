@@ -171,6 +171,7 @@ class ForgotPasswordThrottleTests(SyncBackgroundMixin, TestCase):
         self.assertIn(backend, (None, 'django.core.cache.backends.locmem.LocMemCache'))
 
 
+@override_settings(APP_BASE_URL='https://app.example.test')
 class ResetPasswordTests(TestCase):
     url = '/v1/reset-password/'
 
