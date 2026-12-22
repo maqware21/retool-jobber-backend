@@ -110,6 +110,9 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'forgot_password': '5/hour',
         'reset_password': '20/hour',
+        'billing_checkout': '10/hour',
+        'billing_status': '60/minute',
+        'billing_self_service': '20/hour',
     },
     # Nginx is the one proxy in front of Django, so the client address is the
     # last X-Forwarded-For entry; earlier entries are client-supplied.
@@ -201,6 +204,11 @@ STRIPE_SECRET_KEY = config('STRIPE_SECRET_KEY', default='')
 STRIPE_WEBHOOK_SECRET = config('STRIPE_WEBHOOK_SECRET', default='')
 STRIPE_PRICE_ID = config('STRIPE_PRICE_ID', default='')
 STRIPE_API_VERSION = config('STRIPE_API_VERSION', default='') or '2026-10-28.endive'
+# Free-trial length for a new customer's first subscription, in days.
+STRIPE_TRIAL_DAYS = config('STRIPE_TRIAL_DAYS', default=14, cast=int)
+# The public website that sends visitors to Checkout; where an abandoned
+# Checkout returns to.
+WEBSITE_BASE_URL = config('WEBSITE_BASE_URL', default='https://techtrackpro.com')
 
 # ── Swagger ───────────────────────────────────────────────────────────────────
 
