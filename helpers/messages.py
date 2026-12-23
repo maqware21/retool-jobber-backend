@@ -33,6 +33,14 @@ MESSAGES = dict(
     PASSWORD_RESET_INVALID_LINK="This link is invalid or has expired. Please request a new one.",
     PASSWORD_RESET_DONE="Your password has been set. You can now sign in.",
 
+    # ── Billing ───────────────────────────────────────────────────────────────
+    BILLING_ACCOUNT_EXISTS="An account with this email already exists. Please sign in instead.",
+    BILLING_NOT_CONFIGURED="Billing is not available right now. Please contact support.",
+    BILLING_UNAVAILABLE="Billing is temporarily unavailable. Please try again shortly.",
+    BILLING_NO_ACCOUNT="This account has no billing to manage.",
+    BILLING_NOT_RESUBSCRIBABLE="This subscription cannot be restarted. Use the billing portal to fix payment problems.",
+    BILLING_NOT_FOUND="Not found.",
+
     # ── Token ─────────────────────────────────────────────────────────────────
     INVALID_TOKEN="Token is invalid or expired.",
     TOKEN_BLACKLISTED="Token has already been invalidated.",
