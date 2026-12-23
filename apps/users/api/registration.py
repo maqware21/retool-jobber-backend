@@ -1,5 +1,7 @@
+from django.conf import settings
 from rest_framework import status
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.users.serializers.profile import ProfileSerializer
 from apps.users.serializers.registration import RegistrationSerializer
@@ -18,6 +20,15 @@ class RegistrationView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        if not settings.PUBLIC_REGISTRATION_ENABLED:
+            return Response(
+                {
+                    'success': False,
+                    'message': MESSAGES['REGISTRATION_DISABLED'],
+                    'code': 'registration_disabled',
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         data = {}
         try:
             serializer = RegistrationSerializer(data=request.data)

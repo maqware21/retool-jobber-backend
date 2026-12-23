@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError, AuthenticationFailed, Not
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
+from apps.billing.exceptions import PaymentRequired
 from helpers.messages import MESSAGES
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,14 @@ def api_exception_handler(exc, context):
     if response is not None:
         data = response.data
         message = _extract_message(exc, data)
+        if isinstance(exc, PaymentRequired):
+            response.data = {
+                'success': False,
+                'message': message,
+                'code': exc.default_code,
+                'data': exc.billing_state,
+            }
+            return response
         response.data = {'success': False, 'message': message}
         return response
 
