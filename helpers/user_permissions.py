@@ -18,11 +18,39 @@ class AdminPermission(BasePermission):
 
 
 class CustomerPermission(BasePermission):
-    """Grants access to customer-role users only."""
+    """
+    Grants access to customer-role users only, and refuses (HTTP 402) a
+    customer whose tenant's subscription has no access when
+    BILLING_ENFORCEMENT is 'on'.
+
+    The subscription check applies only to a non-superuser, non-admin user
+    who has a tenant, and is skipped for a view that sets
+    `billing_lock_exempt = True`. In 'log' mode it only logs; in 'off' mode
+    it does nothing and queries nothing.
+    """
     def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
+        user = request.user
+        if not user or not user.is_authenticated:
             return False
-        return request.user.has_perm('users.' + USER_PERMISSIONS[1][0])
+        if not user.has_perm('users.' + USER_PERMISSIONS[1][0]):
+            return False
+        self._check_subscription(request, view, user)
+        return True
+
+    @staticmethod
+    def _check_subscription(request, view, user):
+        if getattr(view, 'billing_lock_exempt', False):
+            return
+        if user.is_superuser or user.has_perm('users.' + USER_PERMISSIONS[0][0]):
+            return
+        if user.tenant_id is None:
+            return
+        # Imported here: the billing app imports helpers at load time.
+        from apps.billing.services.enforcement import enforce_for_request
+        from helpers.billing_enforcement import MODE_OFF, get_enforcement_mode
+        if get_enforcement_mode() == MODE_OFF:
+            return
+        enforce_for_request(request, user)
 
 
 class AdminOrCustomerPermission(BasePermission):

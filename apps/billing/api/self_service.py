@@ -3,10 +3,12 @@ Billing actions for a signed-in customer: the Stripe billing portal and
 restarting an ended subscription.
 
 BillingSelfServiceView is the one base class for both views. A customer
-whose subscription has ended or failed must still reach them, so it does not
-use CustomerPermission; it checks the customer role itself, and it carries
-`billing_lock_exempt = True` so whatever later restricts access by
-subscription state can exempt it by looking for that one marker.
+whose subscription has ended or failed must still reach them. The
+subscription lock lives in CustomerPermission, which answers 402 when
+BILLING_ENFORCEMENT is 'on'. These views avoid it in two ways: they use
+IsCustomerRole (a plain role check), so CustomerPermission never runs for
+them, and they carry `billing_lock_exempt = True`, which CustomerPermission
+honors, so they stay reachable even if one of them is switched to it.
 """
 import logging
 

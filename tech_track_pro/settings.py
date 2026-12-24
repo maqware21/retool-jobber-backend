@@ -3,6 +3,7 @@ from pathlib import Path
 
 from decouple import config
 
+from helpers.billing_enforcement import parse_enforcement_mode
 from helpers.constants import DEFAULT_LIMIT
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -210,6 +211,14 @@ STRIPE_TRIAL_DAYS = config('STRIPE_TRIAL_DAYS', default=14, cast=int)
 # Checkout returns to.
 WEBSITE_BASE_URL = config('WEBSITE_BASE_URL', default='https://techtrackpro.com')
 
+# ── Billing ───────────────────────────────────────────────────────────────────
+# BILLING_ENFORCEMENT: off, log or on (see helpers/billing_enforcement.py). An
+# invalid value stops the app at startup.
+BILLING_ENFORCEMENT = parse_enforcement_mode(config('BILLING_ENFORCEMENT', default=''))
+# When False, the public registration endpoint answers 403; customers are then
+# created only by the Stripe webhook or by an admin.
+PUBLIC_REGISTRATION_ENABLED = config('PUBLIC_REGISTRATION_ENABLED', default=True, cast=bool)
+
 # ── Swagger ───────────────────────────────────────────────────────────────────
 
 SWAGGER_SETTINGS = {
@@ -261,6 +270,13 @@ LOGGING = {
         'django': {
             'handlers': ['console'],
             'level': 'INFO',
+            'propagate': False,
+        },
+        # The stripe library logs every request URL at INFO, and those URLs
+        # carry customer emails (customers?email=...).
+        'stripe': {
+            'handlers': ['console'],
+            'level': 'WARNING',
             'propagate': False,
         },
     },

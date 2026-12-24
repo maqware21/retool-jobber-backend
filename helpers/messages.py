@@ -40,6 +40,8 @@ MESSAGES = dict(
     BILLING_NO_ACCOUNT="This account has no billing to manage.",
     BILLING_NOT_RESUBSCRIBABLE="This subscription cannot be restarted. Use the billing portal to fix payment problems.",
     BILLING_NOT_FOUND="Not found.",
+    BILLING_PAYMENT_REQUIRED="Your subscription is not active. Please complete payment to continue.",
+    REGISTRATION_DISABLED="Sign-up is not available here. Please start from our website.",
 
     # ── Token ─────────────────────────────────────────────────────────────────
     INVALID_TOKEN="Token is invalid or expired.",

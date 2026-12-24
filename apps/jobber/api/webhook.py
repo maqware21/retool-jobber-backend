@@ -37,6 +37,7 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
+from apps.billing.services.enforcement import should_skip_tenant_work
 from apps.jobber.models import JobberAccount
 from apps.jobber.services.background_sync import mark_pending_resync, submit_tenant_sync, tenant_sync_in_flight
 
@@ -217,6 +218,9 @@ class JobberWebhookView(View):
                 "%s for accountId=%r — no active JobberAccount found, nothing to sync",
                 topic, account_id,
             )
+            return
+
+        if should_skip_tenant_work(account.tenant_id, 'Jobber webhook sync'):
             return
 
         if tenant_sync_in_flight(account.tenant):
